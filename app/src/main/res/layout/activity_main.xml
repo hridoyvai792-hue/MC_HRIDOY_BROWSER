@@ -2,46 +2,193 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:background="#060B18">
 
+    <!-- Top Header -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="56dp"
         android:orientation="horizontal"
-        android:padding="6dp"
-        android:gravity="center_vertical">
+        android:gravity="center_vertical"
+        android:background="#0B1120"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp">
 
-        <EditText
-            android:id="@+id/urlInput"
+        <TextView
+            android:id="@+id/btnMode"
+            android:layout_width="40dp"
+            android:layout_height="38dp"
+            android:text="4X"
+            android:textColor="#E5C158"
+            android:textStyle="bold"
+            android:textSize="15sp"
+            android:gravity="center"
+            android:background="#131C31" />
+
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:hint="URL বা সার্চ লিখুন..."
-            android:inputType="textUri"
-            android:imeOptions="actionGo"
-            android:singleLine="true"
-            android:padding="10dp" />
+            android:orientation="vertical"
+            android:paddingStart="10dp">
 
-        <Button
-            android:id="@+id/goButton"
+            <TextView
+                android:id="@+id/txtTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="MC HRIDOY BROWSER"
+                android:textColor="#E5C158"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:singleLine="true" />
+
+            <TextView
+                android:id="@+id/txtSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="SYNC ACTIVE • 4 PROFILES"
+                android:textColor="#93A3B8"
+                android:textSize="10sp"
+                android:singleLine="true" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/badgeIsolated"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Go"
-            android:layout_marginStart="6dp" />
+            android:layout_height="28dp"
+            android:text="ISOLATED"
+            android:textColor="#38BDF8"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:background="#0F2942"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:layout_marginEnd="6dp" />
+
+        <TextView
+            android:id="@+id/btnRefreshAll"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:text="↻"
+            android:textColor="#E5C158"
+            android:textSize="18sp"
+            android:gravity="center"
+            android:background="#131C31" />
     </LinearLayout>
 
-    <ProgressBar
-        android:id="@+id/progressBar"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:max="100"
-        android:visibility="gone" />
-
-    <WebView
-        android:id="@+id/webView"
+    <!-- 2x2 Grid -->
+    <LinearLayout
+        android:id="@+id/gridContainer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1" />
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:padding="2dp">
+
+        <LinearLayout
+            android:id="@+id/rowTop"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+
+            <include android:id="@+id/pane1" layout="@layout/pane_browser" />
+            <include android:id="@+id/pane2" layout="@layout/pane_browser" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/rowBottom"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+
+            <include android:id="@+id/pane3" layout="@layout/pane_browser" />
+            <include android:id="@+id/pane4" layout="@layout/pane_browser" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Bottom Control Bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:orientation="horizontal"
+        android:background="#0B1120"
+        android:padding="4dp">
+
+        <Button
+            android:id="@+id/btnAutoSync"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:text="AUTO SYNC"
+            android:textSize="9sp"
+            android:textColor="#38BDF8"
+            android:backgroundTint="#132238"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:padding="0dp"
+            android:layout_margin="2dp" />
+
+        <Button
+            android:id="@+id/btnSpeaker"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:text="SPEAKER"
+            android:textSize="9sp"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#1E293B"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:padding="0dp"
+            android:layout_margin="2dp" />
+
+        <Button
+            android:id="@+id/btnSettings"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:text="SETTINGS"
+            android:textSize="9sp"
+            android:textColor="#E5C158"
+            android:backgroundTint="#1E293B"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:padding="0dp"
+            android:layout_margin="2dp" />
+
+        <Button
+            android:id="@+id/btnCallAll"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:text="CALL ALL"
+            android:textSize="9sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#1E8E4E"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:padding="0dp"
+            android:layout_margin="2dp" />
+
+        <Button
+            android:id="@+id/btnEndAll"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:text="END ALL"
+            android:textSize="9sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#C82828"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:padding="0dp"
+            android:layout_margin="2dp" />
+    </LinearLayout>
 
 </LinearLayout>
