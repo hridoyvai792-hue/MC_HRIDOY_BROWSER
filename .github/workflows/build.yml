@@ -16,12 +16,17 @@ jobs:
       - name: Generate App Icon from Photo
         run: |
           curl -fsSL "https://i.postimg.cc/Kc0KgKVV/IMG-20261224-WA0056.jpg" -o icon_src.jpg
-          for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
-            dir="${spec%%:*}"
-            size="${spec##*:}"
-            mkdir -p "app/src/main/res/mipmap-$dir"
-            convert icon_src.jpg -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "app/src/main/res/mipmap-$dir/ic_launcher.png"
-          done
+          python3 -m pip install -q pillow
+          python3 - << 'PY'
+          import os
+          from PIL import Image, ImageOps
+          img = Image.open("icon_src.jpg").convert("RGBA")
+          for d, s in [("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)]:
+              out_dir = f"app/src/main/res/mipmap-{d}"
+              os.makedirs(out_dir, exist_ok=True)
+              resized = ImageOps.fit(img, (s, s), method=Image.Resampling.LANCZOS)
+              resized.save(f"{out_dir}/ic_launcher.png")
+          PY
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
