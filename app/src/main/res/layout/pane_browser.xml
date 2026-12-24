@@ -6,68 +6,52 @@
     android:layout_weight="1"
     android:orientation="vertical"
     android:layout_margin="3dp"
-    android:background="#0F172A"
-    android:padding="2dp">
+    android:background="@drawable/bg_glass_card"
+    android:elevation="4dp"
+    android:padding="4dp">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="34dp"
+        android:layout_height="30dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:background="#0B1120"
-        android:paddingStart="4dp"
-        android:paddingEnd="4dp">
+        android:paddingStart="2dp"
+        android:paddingEnd="2dp">
 
         <TextView
             android:id="@+id/paneIdBadge"
             android:layout_width="wrap_content"
-            android:layout_height="22dp"
+            android:layout_height="20dp"
             android:text="ID 1"
-            android:textSize="11sp"
+            android:textSize="10sp"
             android:textStyle="bold"
-            android:textColor="#0B1120"
-            android:background="#E5C158"
+            android:textColor="#06202B"
+            android:background="@drawable/bg_badge_id"
             android:gravity="center"
             android:paddingStart="7dp"
             android:paddingEnd="7dp" />
 
-        <TextView
-            android:id="@+id/btnPin"
+        <View
             android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:text="📌"
-            android:textSize="12sp"
-            android:gravity="center" />
+            android:layout_height="1dp"
+            android:layout_weight="1" />
 
         <TextView
             android:id="@+id/btnReload"
-            android:layout_width="0dp"
+            android:layout_width="28dp"
             android:layout_height="match_parent"
-            android:layout_weight="1"
             android:text="↻"
-            android:textSize="16sp"
-            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textColor="#E2E8F0"
             android:gravity="center" />
 
         <TextView
             android:id="@+id/btnExpand"
-            android:layout_width="0dp"
+            android:layout_width="28dp"
             android:layout_height="match_parent"
-            android:layout_weight="1"
             android:text="⤢"
-            android:textSize="15sp"
-            android:textColor="#E5C158"
-            android:gravity="center" />
-
-        <TextView
-            android:id="@+id/btnMenu"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:text="⋮"
-            android:textSize="16sp"
-            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textColor="#A5F3FC"
             android:gravity="center" />
     </LinearLayout>
 
@@ -77,22 +61,23 @@
         android:layout_width="match_parent"
         android:layout_height="2dp"
         android:max="100"
+        android:progressTint="#22D3EE"
         android:visibility="gone" />
 
     <WebView
         android:id="@+id/paneWebView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1" />
+        android:layout_weight="1"
+        android:layout_marginTop="2dp"
+        android:layout_marginBottom="3dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="34dp"
-        android:orientation="horizontal"
-        android:background="#0B1120"
-        android:padding="2dp">
+        android:layout_height="32dp"
+        android:orientation="horizontal">
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnCall"
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -101,13 +86,12 @@
             android:textSize="10sp"
             android:textStyle="bold"
             android:textColor="#FFFFFF"
-            android:backgroundTint="#1E8E4E"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
+            android:textAllCaps="true"
+            android:background="@drawable/bg_btn_call"
             android:padding="0dp"
             android:layout_marginEnd="2dp" />
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnMic"
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -116,11 +100,9 @@
             android:textSize="10sp"
             android:textStyle="bold"
             android:textColor="#FFFFFF"
-            android:backgroundTint="#1D5CC4"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
+            android:textAllCaps="true"
+            android:background="@drawable/bg_btn_mic"
             android:padding="0dp"
             android:layout_marginStart="2dp" />
     </LinearLayout>
-
 </LinearLayout>

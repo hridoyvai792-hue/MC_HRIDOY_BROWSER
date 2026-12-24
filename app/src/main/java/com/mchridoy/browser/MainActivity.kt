@@ -2,12 +2,16 @@ package com.mchridoy.browser
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -16,17 +20,26 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.ProgressBar
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
@@ -35,80 +48,81 @@ class MainActivity : AppCompatActivity() {
         val root: View,
         val webView: WebView,
         val progress: ProgressBar,
-        val btnPin: TextView,
         val btnExpand: TextView,
+        val btnCall: Button,
         val btnMic: Button,
-        var isPinned: Boolean = false,
         var isMicOn: Boolean = true
     )
 
+    private lateinit var prefs: SharedPreferences
     private val panes = mutableListOf<PaneHolder>()
+    private val handler = Handler(Looper.getMainLooper())
+
     private var expandedPaneId: Int? = null
     private var autoSync = true
     private var speakerOn = false
+    private var multiProfileSupported = false
+
     private lateinit var rowTop: LinearLayout
     private lateinit var rowBottom: LinearLayout
     private lateinit var txtSubtitle: TextView
+    private lateinit var bgPhoto: ImageView
+    private lateinit var btnAutoSync: Button
+    private lateinit var btnSpeaker: Button
+    private lateinit var btnSettings: Button
+    private lateinit var btnCallAll: Button
+    private lateinit var btnEndAll: Button
 
     companion object {
-        private const val HOME_URL = "https://www.messenger.com/"
+        private const val PREFS_NAME = "mc_hridoy_prefs"
+        private const val DEFAULT_URL = "https://www.messenger.com/"
+        private const val DEFAULT_BG_URL = "https://i.postimg.cc/Kc0KgKVV/IMG-20261224-WA0056.jpg"
         private const val DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
             "AppleWebKit/537.36 (KHTML, like Gecko) " +
-            "Chrome/120.0.0.0 Safari/537.36"
+            "Chrome/122.0.0.0 Safari/537.36"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         rowTop = findViewById(R.id.rowTop)
         rowBottom = findViewById(R.id.rowBottom)
         txtSubtitle = findViewById(R.id.txtSubtitle)
+        bgPhoto = findViewById(R.id.bgPhoto)
 
+        btnAutoSync = findViewById(R.id.btnAutoSync)
+        btnSpeaker = findViewById(R.id.btnSpeaker)
+        btnSettings = findViewById(R.id.btnSettings)
+        btnCallAll = findViewById(R.id.btnCallAll)
+        btnEndAll = findViewById(R.id.btnEndAll)
+
+        applyKeepScreenOn(prefs.getBoolean("keep_on", true))
+        loadBackgroundPhoto(prefs.getString("bg_url", DEFAULT_BG_URL) ?: DEFAULT_BG_URL)
         requestMediaPermissions()
 
-        val paneViewIds = listOf(R.id.pane1, R.id.pane2, R.id.pane3, R.id.pane4)
-        val multiProfileSupported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+        multiProfileSupported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
 
-        paneViewIds.forEachIndexed { index, includeId ->
+        val paneIds = listOf(R.id.pane1, R.id.pane2, R.id.pane3, R.id.pane4)
+        paneIds.forEachIndexed { index, includeId ->
             val root = findViewById<View>(includeId)
-            val id = index + 1
-            val holder = setupPane(id, root, multiProfileSupported)
-            panes.add(holder)
+            panes.add(setupPane(index + 1, root))
         }
 
-        val btnRefreshAll: TextView = findViewById(R.id.btnRefreshAll)
-        val btnAutoSync: Button = findViewById(R.id.btnAutoSync)
-        val btnSpeaker: Button = findViewById(R.id.btnSpeaker)
-        val btnSettings: Button = findViewById(R.id.btnSettings)
-        val btnCallAll: Button = findViewById(R.id.btnCallAll)
-        val btnEndAll: Button = findViewById(R.id.btnEndAll)
-        val btnMode: TextView = findViewById(R.id.btnMode)
-
-        txtSubtitle.text = if (multiProfileSupported) {
-            "SYNC ACTIVE • 4 PROFILES"
-        } else {
-            "4 PANELS • SHARED PROFILE"
-        }
-
-        btnRefreshAll.setOnClickListener {
+        findViewById<TextView>(R.id.btnRefreshAll).setOnClickListener {
             panes.forEach { it.webView.reload() }
         }
 
-        btnMode.setOnClickListener {
-            if (expandedPaneId != null) {
-                toggleExpand(expandedPaneId!!)
-            } else {
-                Toast.makeText(this, "4X Grid Active", Toast.LENGTH_SHORT).show()
-            }
+        findViewById<TextView>(R.id.btnMode).setOnClickListener {
+            expandedPaneId?.let { toggleExpand(it) }
+                ?: Toast.makeText(this, "4X Grid Active", Toast.LENGTH_SHORT).show()
         }
 
         btnAutoSync.setOnClickListener {
             autoSync = !autoSync
-            btnAutoSync.text = if (autoSync) "AUTO SYNC" else "SYNC OFF"
-            val state = if (autoSync) "SYNC ACTIVE" else "SYNC PAUSED"
-            txtSubtitle.text = "$state • 4 PROFILES"
+            applyLanguage()
         }
 
         btnSpeaker.setOnClickListener {
@@ -117,31 +131,31 @@ class MainActivity : AppCompatActivity() {
             am.mode = AudioManager.MODE_IN_COMMUNICATION
             @Suppress("DEPRECATION")
             am.isSpeakerphoneOn = speakerOn
-            btnSpeaker.text = if (speakerOn) "SPEAKER ON" else "SPEAKER"
+            applyLanguage()
         }
 
-        btnSettings.setOnClickListener {
-            showSettingsDialog()
-        }
+        btnSettings.setOnClickListener { showSettingsSheet() }
 
         btnCallAll.setOnClickListener {
-            panes.forEach { triggerCall(it.webView) }
+            val delayMs = ((prefs.getFloat("stagger_delay", 0.5f)) * 1000f).toLong().coerceAtLeast(0L)
+            panes.forEachIndexed { idx, pane ->
+                handler.postDelayed({ triggerCall(pane.webView) }, idx * delayMs)
+            }
         }
 
         btnEndAll.setOnClickListener {
             panes.forEach { triggerEndCall(it.webView) }
         }
 
+        applyLanguage()
+
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val exp = expandedPaneId
                 if (exp != null) {
                     val p = panes.find { it.id == exp }
-                    if (p != null && p.webView.canGoBack()) {
-                        p.webView.goBack()
-                    } else {
-                        toggleExpand(exp)
-                    }
+                    if (p != null && p.webView.canGoBack()) p.webView.goBack()
+                    else toggleExpand(exp)
                 } else {
                     finish()
                 }
@@ -150,12 +164,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun setupPane(id: Int, root: View, multiProfile: Boolean): PaneHolder {
+    private fun setupPane(id: Int, root: View): PaneHolder {
         val badge: TextView = root.findViewById(R.id.paneIdBadge)
-        val btnPin: TextView = root.findViewById(R.id.btnPin)
         val btnReload: TextView = root.findViewById(R.id.btnReload)
         val btnExpand: TextView = root.findViewById(R.id.btnExpand)
-        val btnMenu: TextView = root.findViewById(R.id.btnMenu)
         val progress: ProgressBar = root.findViewById(R.id.paneProgress)
         val webView: WebView = root.findViewById(R.id.paneWebView)
         val btnCall: Button = root.findViewById(R.id.btnCall)
@@ -163,29 +175,23 @@ class MainActivity : AppCompatActivity() {
 
         badge.text = "ID $id"
 
-        if (multiProfile) {
+        if (multiProfileSupported) {
             try {
-                WebViewCompat.setProfile(webView, "profile_$id")
+                val profileName = "profile_$id"
+                val profile = ProfileStore.getInstance().getOrCreateProfile(profileName)
+                WebViewCompat.setProfile(webView, profileName)
+                profile.cookieManager.setAcceptCookie(true)
+                profile.cookieManager.setAcceptThirdPartyCookies(webView, true)
             } catch (_: Exception) {
+                CookieManager.getInstance().setAcceptCookie(true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
             }
+        } else {
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
         }
 
-        webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            userAgentString = DESKTOP_UA
-            useWideViewPort = true
-            loadWithOverviewMode = true
-            setSupportZoom(true)
-            builtInZoomControls = true
-            displayZoomControls = false
-            mediaPlaybackRequiresUserGesture = false
-        }
-
-        CookieManager.getInstance().apply {
-            setAcceptCookie(true)
-            setAcceptThirdPartyCookies(webView, true)
-        }
+        applyWebSettings(webView, prefs.getBoolean("desktop_mode", true))
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
@@ -211,48 +217,35 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val holder = PaneHolder(id, root, webView, progress, btnPin, btnExpand, btnMic)
-
-        btnPin.setOnClickListener {
-            holder.isPinned = !holder.isPinned
-            btnPin.alpha = if (holder.isPinned) 1.0f else 0.45f
-        }
-        btnPin.alpha = 0.45f
-
+        val holder = PaneHolder(id, root, webView, progress, btnExpand, btnCall, btnMic)
         btnReload.setOnClickListener { webView.reload() }
         btnExpand.setOnClickListener { toggleExpand(id) }
-
-        btnMenu.setOnClickListener { v ->
-            val popup = PopupMenu(this, v)
-            popup.menu.add("Reload Messenger")
-            popup.menu.add("Go Back")
-            popup.menu.add("Open Fullscreen")
-            popup.menu.add("Clear Site Data")
-            popup.setOnMenuItemClickListener { item ->
-                when (item.title.toString()) {
-                    "Reload Messenger" -> webView.loadUrl(HOME_URL)
-                    "Go Back" -> if (webView.canGoBack()) webView.goBack()
-                    "Open Fullscreen" -> toggleExpand(id)
-                    "Clear Site Data" -> {
-                        webView.clearCache(true)
-                        WebStorage.getInstance().deleteAllData()
-                        webView.loadUrl(HOME_URL)
-                    }
-                }
-                true
-            }
-            popup.show()
-        }
-
         btnCall.setOnClickListener { triggerCall(webView) }
         btnMic.setOnClickListener {
             holder.isMicOn = !holder.isMicOn
-            btnMic.text = if (holder.isMicOn) "MIC ON" else "MIC OFF"
+            updateMicButton(holder)
             toggleMute(webView)
         }
 
-        webView.loadUrl(HOME_URL)
+        val startUrl = prefs.getString("start_url", DEFAULT_URL) ?: DEFAULT_URL
+        webView.loadUrl(startUrl)
         return holder
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun applyWebSettings(webView: WebView, desktopMode: Boolean) {
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            userAgentString = if (desktopMode) DESKTOP_UA else null
+            useWideViewPort = desktopMode
+            loadWithOverviewMode = desktopMode
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
+            mediaPlaybackRequiresUserGesture = false
+        }
     }
 
     private fun toggleExpand(id: Int) {
@@ -277,47 +270,178 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun triggerCall(webView: WebView) {
-        val js = """
-            (function(){
-              const btn = document.querySelector('[aria-label*="Start a voice call"], [aria-label*="Voice call"], [aria-label*="Audio call"]');
-              if (btn) btn.click();
-            })();
-        """.trimIndent()
+        val callType = prefs.getString("call_type", "voice") ?: "voice"
+        val selector = if (callType == "video") {
+            "[aria-label*='video call' i], [aria-label*='Start a video' i]"
+        } else {
+            "[aria-label*='voice call' i], [aria-label*='audio call' i], [aria-label*='Start a voice' i]"
+        }
+        val js = "(function(){const b=document.querySelector(\"$selector\");if(b)b.click();})();"
         webView.evaluateJavascript(js, null)
     }
 
     private fun toggleMute(webView: WebView) {
-        val js = """
-            (function(){
-              const btn = document.querySelector('[aria-label*="Mute"], [aria-label*="Unmute"], [aria-label*="microphone"]');
-              if (btn) btn.click();
-            })();
-        """.trimIndent()
+        val js = "(function(){const b=document.querySelector('[aria-label*=\"Mute\" i], [aria-label*=\"Unmute\" i], [aria-label*=\"microphone\" i]');if(b)b.click();})();"
         webView.evaluateJavascript(js, null)
     }
 
     private fun triggerEndCall(webView: WebView) {
-        val js = """
-            (function(){
-              const btn = document.querySelector('[aria-label*="End call"], [aria-label*="Leave call"], [aria-label*="Hang up"]');
-              if (btn) btn.click();
-            })();
-        """.trimIndent()
+        val js = "(function(){const b=document.querySelector('[aria-label*=\"End call\" i], [aria-label*=\"Leave call\" i], [aria-label*=\"Hang up\" i]');if(b)b.click();})();"
         webView.evaluateJavascript(js, null)
     }
 
-    private fun showSettingsDialog() {
-        val items = arrayOf("Reload All 4 Panels", "Open Messenger Home in All", "Show All 4 Panels (4X)")
-        AlertDialog.Builder(this)
-            .setTitle("MC HRIDOY BROWSER")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> panes.forEach { it.webView.reload() }
-                    1 -> panes.forEach { it.webView.loadUrl(HOME_URL) }
-                    2 -> expandedPaneId?.let { toggleExpand(it) }
+    private fun showSettingsSheet() {
+        val dialog = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.dialog_settings, null)
+        dialog.setContentView(view)
+
+        val rbEn: RadioButton = view.findViewById(R.id.rbEn)
+        val rbBn: RadioButton = view.findViewById(R.id.rbBn)
+        val rgCallType: RadioGroup = view.findViewById(R.id.rgCallType)
+        val rbVoice: RadioButton = view.findViewById(R.id.rbVoice)
+        val rbVideo: RadioButton = view.findViewById(R.id.rbVideo)
+        val etDelay: EditText = view.findViewById(R.id.etDelay)
+        val etStartUrl: EditText = view.findViewById(R.id.etStartUrl)
+        val etBgUrl: EditText = view.findViewById(R.id.etBgUrl)
+        val swDesktop: SwitchCompat = view.findViewById(R.id.swDesktop)
+        val swKeepOn: SwitchCompat = view.findViewById(R.id.swKeepOn)
+        val txtPermStatus: TextView = view.findViewById(R.id.txtPermStatus)
+        val btnReqPerms: Button = view.findViewById(R.id.btnReqPerms)
+        val btnSave: Button = view.findViewById(R.id.btnSaveSettings)
+        val btnClearAll: Button = view.findViewById(R.id.btnClearAll)
+
+        val lang = prefs.getString("lang", "en") ?: "en"
+        if (lang == "bn") rbBn.isChecked = true else rbEn.isChecked = true
+
+        val callType = prefs.getString("call_type", "voice") ?: "voice"
+        if (callType == "video") rbVideo.isChecked = true else rbVoice.isChecked = true
+
+        etDelay.setText(prefs.getFloat("stagger_delay", 0.5f).toString())
+        etStartUrl.setText(prefs.getString("start_url", DEFAULT_URL))
+        etBgUrl.setText(prefs.getString("bg_url", DEFAULT_BG_URL))
+        swDesktop.isChecked = prefs.getBoolean("desktop_mode", true)
+        swKeepOn.isChecked = prefs.getBoolean("keep_on", true)
+
+        fun refreshPermText() {
+            val micOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val camOk = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            txtPermStatus.text = "Microphone: ${if (micOk) "Granted" else "Denied"}  |  Camera: ${if (camOk) "Granted" else "Denied"}"
+        }
+        refreshPermText()
+
+        btnReqPerms.setOnClickListener {
+            requestMediaPermissions()
+            handler.postDelayed({ refreshPermText() }, 800)
+        }
+
+        btnSave.setOnClickListener {
+            val newLang = if (rbBn.isChecked) "bn" else "en"
+            val newCallType = if (rgCallType.checkedRadioButtonId == R.id.rbVideo) "video" else "voice"
+            val newDelay = etDelay.text.toString().toFloatOrNull() ?: 0.5f
+            val newUrl = etStartUrl.text.toString().trim().ifEmpty { DEFAULT_URL }
+            val newBg = etBgUrl.text.toString().trim()
+            val desktop = swDesktop.isChecked
+            val keepOn = swKeepOn.isChecked
+
+            prefs.edit()
+                .putString("lang", newLang)
+                .putString("call_type", newCallType)
+                .putFloat("stagger_delay", newDelay)
+                .putString("start_url", newUrl)
+                .putString("bg_url", newBg)
+                .putBoolean("desktop_mode", desktop)
+                .putBoolean("keep_on", keepOn)
+                .apply()
+
+            applyKeepScreenOn(keepOn)
+            applyLanguage()
+            loadBackgroundPhoto(newBg)
+            panes.forEach {
+                applyWebSettings(it.webView, desktop)
+                it.webView.reload()
+            }
+            dialog.dismiss()
+        }
+
+        btnClearAll.setOnClickListener {
+            clearAllSessions()
+            Toast.makeText(this, "All 4 sessions cleared", Toast.LENGTH_SHORT).show()
+            dialog.dismiss()
+        }
+
+        dialog.show()
+    }
+
+    private fun clearAllSessions() {
+        val startUrl = prefs.getString("start_url", DEFAULT_URL) ?: DEFAULT_URL
+        panes.forEach { p ->
+            p.webView.clearCache(true)
+            p.webView.clearHistory()
+            if (multiProfileSupported) {
+                try {
+                    val profile = ProfileStore.getInstance().getProfile("profile_${p.id}")
+                    profile?.cookieManager?.removeAllCookies(null)
+                    profile?.cookieManager?.flush()
+                    profile?.webStorage?.deleteAllData()
+                } catch (_: Exception) {
                 }
             }
-            .show()
+        }
+        if (!multiProfileSupported) {
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+            WebStorage.getInstance().deleteAllData()
+        }
+        panes.forEach { it.webView.loadUrl(startUrl) }
+    }
+
+    private fun applyKeepScreenOn(enabled: Boolean) {
+        if (enabled) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    private fun applyLanguage() {
+        val isBn = (prefs.getString("lang", "en") == "bn")
+        val modeTxt = if (multiProfileSupported) "4 PROFILES" else "SHARED PROFILE"
+        val syncTxt = if (autoSync) (if (isBn) "সিঙ্ক চালু" else "SYNC ACTIVE")
+                      else (if (isBn) "সিঙ্ক বন্ধ" else "SYNC PAUSED")
+        txtSubtitle.text = "$syncTxt • $modeTxt"
+        btnAutoSync.text = if (isBn) { if (autoSync) "অটো সিঙ্ক" else "সিঙ্ক বন্ধ" }
+                           else { if (autoSync) "AUTO SYNC" else "SYNC OFF" }
+        btnSpeaker.text = if (isBn) { if (speakerOn) "স্পিকার অন" else "স্পিকার" }
+                          else { if (speakerOn) "SPEAKER ON" else "SPEAKER" }
+        btnSettings.text = if (isBn) "সেটিংস" else "SETTINGS"
+        btnCallAll.text = if (isBn) "সব কল" else "CALL ALL"
+        btnEndAll.text = if (isBn) "সব শেষ" else "END ALL"
+        panes.forEach {
+            it.btnCall.text = if (isBn) "কল" else "CALL"
+            updateMicButton(it)
+        }
+    }
+
+    private fun updateMicButton(p: PaneHolder) {
+        val isBn = (prefs.getString("lang", "en") == "bn")
+        p.btnMic.text = if (isBn) { if (p.isMicOn) "মাইক অন" else "মাইক অফ" }
+                        else { if (p.isMicOn) "MIC ON" else "MIC OFF" }
+    }
+
+    private fun loadBackgroundPhoto(urlStr: String) {
+        if (urlStr.isBlank()) {
+            bgPhoto.setImageDrawable(null)
+            return
+        }
+        thread {
+            try {
+                val conn = URL(urlStr).openConnection() as HttpURLConnection
+                conn.connectTimeout = 5000
+                conn.readTimeout = 5000
+                conn.inputStream.use { stream ->
+                    val bmp = BitmapFactory.decodeStream(stream)
+                    if (bmp != null) runOnUiThread { bgPhoto.setImageBitmap(bmp) }
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun requestMediaPermissions() {
