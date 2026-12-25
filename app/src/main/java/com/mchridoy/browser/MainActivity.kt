@@ -181,6 +181,16 @@ class MainActivity : AppCompatActivity() {
         val btnMic: Button = root.findViewById(R.id.btnMic)
 
         badge.text = "ID $id"
+                val animRes = when (id) {
+            1 -> R.drawable.anim_card_id1
+            2 -> R.drawable.anim_card_id2
+            3 -> R.drawable.anim_card_id3
+            else -> R.drawable.anim_card_id4
+        }
+        root.setBackgroundResource(animRes)
+        root.post {
+            (root.background as? android.graphics.drawable.AnimationDrawable)?.start()
+        }
 
         if (multiProfileSupported) {
             try {
