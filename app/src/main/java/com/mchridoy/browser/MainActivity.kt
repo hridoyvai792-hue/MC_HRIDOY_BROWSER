@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
@@ -87,6 +90,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        // টাইটেল কালারফুল গ্রেডিয়েন্ট
+        applyGradientText(findViewById(R.id.txtTitle))
+
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         rowTop = findViewById(R.id.rowTop)
         rowBottom = findViewById(R.id.rowBottom)
@@ -115,7 +121,8 @@ class MainActivity : AppCompatActivity() {
             panes.forEach { it.webView.reload() }
         }
 
-        findViewById<TextView>(R.id.btnMode).setOnClickListener {
+        // 4X এর জায়গায় ImageView দেওয়া হয়েছে, তাই এখানে View ব্যবহার করা হয়েছে যাতে কোনো ক্র্যাশ না হয়
+        findViewById<View>(R.id.btnMode).setOnClickListener {
             expandedPaneId?.let { toggleExpand(it) }
                 ?: Toast.makeText(this, "4X Grid Active", Toast.LENGTH_SHORT).show()
         }
@@ -356,88 +363,89 @@ class MainActivity : AppCompatActivity() {
             applyKeepScreenOn(keepOn)
             applyLanguage()
             loadBackgroundPhoto(newBg)
+
             panes.forEach {
                 applyWebSettings(it.webView, desktop)
                 it.webView.reload()
             }
+            Toast.makeText(this, "Settings Saved", Toast.LENGTH_SHORT).show()
             dialog.dismiss()
         }
 
         btnClearAll.setOnClickListener {
-            clearAllSessions()
-            Toast.makeText(this, "All 4 sessions cleared", Toast.LENGTH_SHORT).show()
+            WebStorage.getInstance().deleteAllData()
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+            panes.forEach {
+                it.webView.clearCache(true)
+                it.webView.clearHistory()
+                it.webView.loadUrl(prefs.getString("start_url", DEFAULT_URL) ?: DEFAULT_URL)
+            }
+            Toast.makeText(this, "All data cleared", Toast.LENGTH_SHORT).show()
             dialog.dismiss()
         }
 
         dialog.show()
     }
 
-    private fun clearAllSessions() {
-        val startUrl = prefs.getString("start_url", DEFAULT_URL) ?: DEFAULT_URL
-        panes.forEach { p ->
-            p.webView.clearCache(true)
-            p.webView.clearHistory()
-            if (multiProfileSupported) {
-                try {
-                    val profile = ProfileStore.getInstance().getProfile("profile_${p.id}")
-                    profile?.cookieManager?.removeAllCookies(null)
-                    profile?.cookieManager?.flush()
-                    profile?.webStorage?.deleteAllData()
-                } catch (_: Exception) {
-                }
-            }
+    private fun updateMicButton(holder: PaneHolder) {
+        val isBn = prefs.getString("lang", "en") == "bn"
+        if (holder.isMicOn) {
+            holder.btnMic.text = if (isBn) "মাইক চালু" else "MIC ON"
+        } else {
+            holder.btnMic.text = if (isBn) "মাইক বন্ধ" else "MIC OFF"
         }
-        if (!multiProfileSupported) {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            WebStorage.getInstance().deleteAllData()
-        }
-        panes.forEach { it.webView.loadUrl(startUrl) }
-    }
-
-    private fun applyKeepScreenOn(enabled: Boolean) {
-        if (enabled) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     private fun applyLanguage() {
-        val isBn = (prefs.getString("lang", "en") == "bn")
-        val modeTxt = if (multiProfileSupported) "4 PROFILES" else "SHARED PROFILE"
-        val syncTxt = if (autoSync) (if (isBn) "সিঙ্ক চালু" else "SYNC ACTIVE")
-                      else (if (isBn) "সিঙ্ক বন্ধ" else "SYNC PAUSED")
-        txtSubtitle.text = "$syncTxt • $modeTxt"
-        btnAutoSync.text = if (isBn) { if (autoSync) "অটো সিঙ্ক" else "সিঙ্ক বন্ধ" }
-                           else { if (autoSync) "AUTO SYNC" else "SYNC OFF" }
-        btnSpeaker.text = if (isBn) { if (speakerOn) "স্পিকার অন" else "স্পিকার" }
-                          else { if (speakerOn) "SPEAKER ON" else "SPEAKER" }
+        val isBn = prefs.getString("lang", "en") == "bn"
+        btnAutoSync.text = if (isBn) {
+            if (autoSync) "সিঙ্ক চালু" else "সিঙ্ক বন্ধ"
+        } else {
+            if (autoSync) "AUTO SYNC" else "SYNC OFF"
+        }
+        btnSpeaker.text = if (isBn) {
+            if (speakerOn) "স্পিকার চালু" else "স্পিকার"
+        } else {
+            if (speakerOn) "SPEAKER ON" else "SPEAKER"
+        }
         btnSettings.text = if (isBn) "সেটিংস" else "SETTINGS"
         btnCallAll.text = if (isBn) "সব কল" else "CALL ALL"
-        btnEndAll.text = if (isBn) "সব শেষ" else "END ALL"
+        btnEndAll.text = if (isBn) "সব কাটুন" else "END ALL"
+
+        txtSubtitle.text = if (isBn) {
+            if (autoSync) "সিঙ্ক চালু • ৪টি প্রোফাইল" else "সিঙ্ক বন্ধ • ৪টি প্রোফাইল"
+        } else {
+            if (autoSync) "SYNC ACTIVE • 4 PROFILES" else "SYNC OFF • 4 PROFILES"
+        }
+
         panes.forEach {
             it.btnCall.text = if (isBn) "কল" else "CALL"
             updateMicButton(it)
         }
     }
 
-    private fun updateMicButton(p: PaneHolder) {
-        val isBn = (prefs.getString("lang", "en") == "bn")
-        p.btnMic.text = if (isBn) { if (p.isMicOn) "মাইক অন" else "মাইক অফ" }
-                        else { if (p.isMicOn) "MIC ON" else "MIC OFF" }
+    private fun applyKeepScreenOn(keepOn: Boolean) {
+        if (keepOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     private fun loadBackgroundPhoto(urlStr: String) {
-        if (urlStr.isBlank()) {
-            bgPhoto.setImageDrawable(null)
-            return
-        }
+        if (urlStr.isBlank()) return
         thread {
             try {
                 val conn = URL(urlStr).openConnection() as HttpURLConnection
-                conn.connectTimeout = 5000
-                conn.readTimeout = 5000
-                conn.inputStream.use { stream ->
-                    val bmp = BitmapFactory.decodeStream(stream)
-                    if (bmp != null) runOnUiThread { bgPhoto.setImageBitmap(bmp) }
+                conn.connectTimeout = 8000
+                conn.readTimeout = 8000
+                conn.connect()
+                val bmp = BitmapFactory.decodeStream(conn.inputStream)
+                runOnUiThread {
+                    if (bmp != null) {
+                        bgPhoto.setImageBitmap(bmp)
+                    }
                 }
             } catch (_: Exception) {
             }
@@ -445,12 +453,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestMediaPermissions() {
-        val perms = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+        val perms = arrayOf(
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.CAMERA
+        )
         val missing = perms.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), 101)
+        }
+    }
+
+    private fun applyGradientText(tv: TextView?) {
+        tv ?: return
+        tv.post {
+            val width = tv.paint.measureText(tv.text.toString())
+            if (width <= 0f) return@post
+            val shader = LinearGradient(
+                0f, 0f, width, tv.textSize,
+                intArrayOf(
+                    Color.parseColor("#00F2FE"),
+                    Color.parseColor("#00FF87"),
+                    Color.parseColor("#FFE600"),
+                    Color.parseColor("#E100FF")
+                ),
+                null,
+                Shader.TileMode.CLAMP
+            )
+            tv.paint.shader = shader
+            tv.invalidate()
         }
     }
 }
