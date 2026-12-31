@@ -2,6 +2,7 @@ package com.mchridoy.browser
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -10,9 +11,11 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Shader
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
@@ -32,6 +35,7 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
@@ -58,6 +62,7 @@ class MainActivity : AppCompatActivity() {
     )
 
     private lateinit var prefs: SharedPreferences
+    private lateinit var extensionManager: ExtensionManager
     private val panes = mutableListOf<PaneHolder>()
     private val handler = Handler(Looper.getMainLooper())
 
@@ -76,6 +81,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnCallAll: Button
     private lateinit var btnEndAll: Button
 
+    private val pickExtensionLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri?.let {
+            val fileName = getFileName(it) ?: "extension_${System.currentTimeMillis()}.zip"
+            val success = extensionManager.importExtension(it, fileName)
+            if (success) {
+                Toast.makeText(this, "Extension Added: $fileName", Toast.LENGTH_SHORT).show()
+                panes.forEach { pane -> pane.webView.reload() }
+            } else {
+                Toast.makeText(this, "Failed to add extension", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     companion object {
         private const val PREFS_NAME = "mc_hridoy_prefs"
         private const val DEFAULT_URL = "https://www.messenger.com/"
@@ -90,7 +110,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        // টাইটেল কালারফুল গ্রেডিয়েন্ট
+        extensionManager = ExtensionManager(this)
+
         applyGradientText(findViewById(R.id.txtTitle))
 
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -117,14 +138,19 @@ class MainActivity : AppCompatActivity() {
             panes.add(setupPane(index + 1, root))
         }
 
-        findViewById<TextView>(R.id.btnRefreshAll).setOnClickListener {
+        val btnRefreshAll = findViewById<TextView>(R.id.btnRefreshAll)
+        btnRefreshAll.setOnClickListener {
             panes.forEach { it.webView.reload() }
         }
+        btnRefreshAll.setOnLongClickListener {
+            showExtensionsMenu()
+            true
+        }
 
-        // 4X এর জায়গায় ImageView দেওয়া হয়েছে, তাই এখানে View ব্যবহার করা হয়েছে যাতে কোনো ক্র্যাশ না হয়
-        findViewById<View>(R.id.btnMode).setOnClickListener {
+        val btnMode = findViewById<View>(R.id.btnMode)
+        btnMode.setOnClickListener {
             expandedPaneId?.let { toggleExpand(it) }
-                ?: Toast.makeText(this, "4X Grid Active", Toast.LENGTH_SHORT).show()
+                ?: showExtensionsMenu()
         }
 
         btnAutoSync.setOnClickListener {
@@ -170,6 +196,40 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private fun getFileName(uri: Uri): String? {
+        var name: String? = null
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (cursor.moveToFirst() && nameIndex != -1) {
+                name = cursor.getString(nameIndex)
+            }
+        }
+        return name
+    }
+
+    private fun showExtensionsMenu() {
+        val extensions = extensionManager.getInstalledExtensions()
+        val items = extensions.map { "🧩 ${it.name}" }.toMutableList()
+        items.add("➕ Add New Extension (.zip / .crx / .js / .css)")
+
+        AlertDialog.Builder(this)
+            .setTitle("Extensions Manager")
+            .setItems(items.toTypedArray()) { _, which ->
+                if (which == extensions.size) {
+                    pickExtensionLauncher.launch(arrayOf("*/*"))
+                } else {
+                    val selected = extensions[which]
+                    if (selected.popupPath != null) {
+                        ExtensionPopupDialog.show(this, selected, extensionManager)
+                    } else {
+                        Toast.makeText(this, "${selected.name} active (No popup UI)", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupPane(id: Int, root: View): PaneHolder {
         val badge: TextView = root.findViewById(R.id.paneIdBadge)
@@ -181,7 +241,7 @@ class MainActivity : AppCompatActivity() {
         val btnMic: Button = root.findViewById(R.id.btnMic)
 
         badge.text = "ID $id"
-                val animRes = when (id) {
+        val animRes = when (id) {
             1 -> R.drawable.anim_card_id1
             2 -> R.drawable.anim_card_id2
             3 -> R.drawable.anim_card_id3
@@ -215,6 +275,13 @@ class MainActivity : AppCompatActivity() {
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean = false
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                view?.let {
+                    extensionManager.injectExtensions(it, url)
+                }
+            }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
