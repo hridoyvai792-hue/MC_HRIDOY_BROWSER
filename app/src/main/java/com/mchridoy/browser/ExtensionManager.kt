@@ -164,28 +164,40 @@ class ExtensionManager(private val context: Context) {
     }
 
     fun getChromePolyfillJs(): String {
-        return """
-            if (typeof window.chrome === 'undefined') {
-                window.chrome = {};
-            }
-            if (!window.chrome.storage) {
-                window.chrome.storage = {
-                    local: {
-                        get: function(keys, callback) {
-                            var result = {};
-                            try {
-                                var saved = JSON.parse(localStorage.getItem('__ext_storage__') || '{}');
-                                if (Array.isArray(keys)) {
-                                    keys.forEach(function(k) { result[k] = saved[k]; });
-                                } else if (typeof keys === 'string') {
-                                    result[keys] = saved[keys];
-                                } else if (typeof keys === 'object' && keys !== null) {
-                                    Object.keys(keys).forEach(function(k) { result[k] = saved[k] !== undefined ? saved[k] : keys[k]; });
-                                } else {
-                                    result = saved;
-                                }
-                            } catch(e) {}
-                            if (callback) callback(result);
-                            return Promise.resolve(result);
-                        },
-                        set: function(items, callback
+        val sb = StringBuilder()
+        sb.append("if (typeof window.chrome === 'undefined') { window.chrome = {}; }")
+        sb.append("if (!window.chrome.storage) { window.chrome.storage = { local: {")
+        sb.append("get: function(keys, callback) { var result = {}; try {")
+        sb.append("var saved = JSON.parse(localStorage.getItem('__ext_storage__') || '{}');")
+        sb.append("if (Array.isArray(keys)) { keys.forEach(function(k) { result[k] = saved[k]; }); }")
+        sb.append("else if (typeof keys === 'string') { result[keys] = saved[keys]; }")
+        sb.append("else if (typeof keys === 'object' && keys !== null) { Object.keys(keys).forEach(function(k) { result[k] = saved[k] !== undefined ? saved[k] : keys[k]; }); }")
+        sb.append("else { result = saved; } } catch(e) {}")
+        sb.append("if (callback) callback(result); return Promise.resolve(result); },")
+        sb.append("set: function(items, callback) { try {")
+        sb.append("var saved = JSON.parse(localStorage.getItem('__ext_storage__') || '{}');")
+        sb.append("Object.assign(saved, items); localStorage.setItem('__ext_storage__', JSON.stringify(saved));")
+        sb.append("} catch(e) {} if (callback) callback(); return Promise.resolve(); } } }; }")
+        sb.append("if (!window.chrome.runtime) { window.chrome.runtime = {")
+        sb.append("getURL: function(path) { return path; },")
+        sb.append("sendMessage: function(msg, cb) { if(cb) cb({}); },")
+        sb.append("onMessage: { addListener: function(fn) {} } }; }")
+        return sb.toString()
+    }
+
+    private fun injectCss(webView: WebView, cssCode: String) {
+        val encoded = Base64.encodeToString(cssCode.toByteArray(), Base64.NO_WRAP)
+        val js = "(function(){var s=document.createElement('style');s.type='text/css';s.innerHTML=atob('$encoded');document.head.appendChild(s);})();"
+        webView.evaluateJavascript(js, null)
+    }
+
+    private fun injectJs(webView: WebView, jsCode: String) {
+        val safeJs = "(function(){try{\n$jsCode\n}catch(e){console.error('Extension Error:',e);}})();"
+        webView.evaluateJavascript(safeJs, null)
+    }
+
+    fun deleteExtension(id: String): Boolean {
+        val folder = File(extDir, id)
+        return if (folder.exists()) folder.deleteRecursively() else false
+    }
+}
