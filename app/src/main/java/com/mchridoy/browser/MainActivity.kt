@@ -219,11 +219,34 @@ class MainActivity : AppCompatActivity() {
                     pickExtensionLauncher.launch(arrayOf("*/*"))
                 } else {
                     val selected = extensions[which]
-                    if (selected.popupPath != null) {
-                        ExtensionPopupDialog.show(this, selected, extensionManager)
-                    } else {
-                        Toast.makeText(this, "${selected.name} active (No popup UI)", Toast.LENGTH_SHORT).show()
-                    }
+                    val options = arrayOf(
+                        "📂 Open Popup",
+                        "🗑️ Delete Extension",
+                        "Cancel"
+                    )
+                    AlertDialog.Builder(this)
+                        .setTitle(selected.name)
+                        .setItems(options) { _, optIndex ->
+                            when (optIndex) {
+                                0 -> {
+                                    if (selected.popupPath != null) {
+                                        ExtensionPopupDialog.show(this, selected, extensionManager)
+                                    } else {
+                                        Toast.makeText(this, "No popup UI for this extension", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                                1 -> {
+                                    val deleted = extensionManager.deleteExtension(selected.id)
+                                    if (deleted) {
+                                        Toast.makeText(this, "Deleted: ${selected.name}", Toast.LENGTH_SHORT).show()
+                                        panes.forEach { it.webView.reload() }
+                                    } else {
+                                        Toast.makeText(this, "Failed to delete", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        }
+                        .show()
                 }
             }
             .setNegativeButton("Close", null)
